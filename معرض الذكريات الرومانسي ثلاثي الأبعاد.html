@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>معرض الذكريات الرومانسي</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Amiri & Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1f1410;
+      font-family: 'Cairo', sans-serif;
+      color: #3d2820;
+      user-select: none;
+    }
+    .font-amiri {
+      font-family: 'Amiri', serif;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    /* Glassmorphism panels */
+    .glass-panel {
+      background: rgba(255, 248, 243, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      box-shadow: 0 12px 35px rgba(42, 22, 15, 0.25);
+    }
+    .glass-dark {
+      background: rgba(45, 25, 20, 0.62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(244, 194, 194, 0.3);
+      color: #fff6f0;
+    }
+    /* Custom scrollbar inside drawer */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(212, 175, 55, 0.08);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(196, 148, 80, 0.5);
+      border-radius: 999px;
+    }
+    /* Soft floating pulse animation */
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .animate-soft-pulse {
+      animation: softPulse 2.8s ease-in-out infinite;
+    }
+    .control-btn {
+      transition: transform 0.12s ease, background-color 0.2s ease;
+    }
+    .control-btn:active {
+      transform: scale(0.92);
+      background-color: rgba(212, 175, 55, 0.45);
+    }
+    /* Drawer slide transition */
+    #settings-drawer {
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+    }
+    #settings-drawer.closed {
+      transform: translateX(108%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    /* Focus Modal transition */
+    #photo-modal {
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #photo-modal.hidden-modal {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(18px) scale(0.96);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Welcome / Dedication Overlay (Top Center) -->
+  <header id="gallery-header" class="fixed top-4 left-1/2 -translate-x-1/2 z-20 text-center pointer-events-none px-4 w-full max-w-xl">
+    <div class="glass-dark inline-block px-6 py-2.5 rounded-full shadow-lg border border-amber-200/30">
+      <h1 id="main-dedication-display" class="font-amiri text-xl sm:text-2xl font-bold text-amber-100 tracking-wide">
+        إلى حبيبتي الغالية... كل ركن هنا يحكي قصتنا
+      </h1>
+    </div>
+  </header>
+
+  <!-- Top Right Action Buttons -->
+  <div id="top-actions" class="fixed top-4 right-4 z-30 flex items-center gap-2">
+    <button id="open-drawer-btn" class="glass-panel px-4 py-2.5 rounded-full text-sm font-semibold text-amber-950 flex items-center gap-2 hover:bg-amber-50 transition shadow-lg">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-rose-500" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+      </svg>
+      <span>إضافة صور / تخصيص</span>
+    </button>
+
+    <button id="music-toggle-btn" title="تشغيل/إيقاف الموسيقى" class="glass-dark w-10 h-10 rounded-full flex items-center justify-center hover:bg-amber-900/60 transition shadow-lg">
+      <svg id="music-icon-off" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-amber-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+      </svg>
+      <svg id="music-icon-on" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-rose-300 hidden animate-soft-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Top Left View Mode Exit / Toggle -->
+  <div class="fixed top-4 left-4 z-30 flex items-center gap-2">
+    <button id="exit-view-mode-btn" class="hidden glass-dark px-3.5 py-2 rounded-full text-xs font-semibold text-amber-100 hover:bg-amber-900/70 transition flex items-center gap-1.5">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+      </svg>
+      <span>إظهار أدوات التخصيص</span>
+    </button>
+  </div>
+
+  <!-- Bottom Hint Bar -->
+  <div id="bottom-hint" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none hidden sm:block">
+    <div class="glass-dark px-4 py-1.5 rounded-full text-xs text-amber-100/90 flex items-center gap-3">
+      <span>اسحب بالماوس أو الإصبع للالتفاف</span>
+      <span class="opacity-50">•</span>
+      <span>الأسهم أو WASD للمشي</span>
+      <span class="opacity-50">•</span>
+      <span>اضغط على أي إطار للتقريب</span>
+    </div>
+  </div>
+
+  <!-- Mobile / Touch Movement Controls (Bottom Right) -->
+  <div id="touch-controls" class="fixed bottom-5 right-5 z-20 flex flex-col items-center gap-1.5 select-none">
+    <button data-move="forward" class="control-btn glass-dark w-11 h-11 rounded-full flex items-center justify-center shadow-lg" aria-label="تقدم">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+      </svg>
+    </button>
+    <div class="flex items-center gap-1.5">
+      <button data-move="left" class="control-btn glass-dark w-11 h-11 rounded-full flex items-center justify-center shadow-lg" aria-label="يسار">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+      <button data-move="backward" class="control-btn glass-dark w-11 h-11 rounded-full flex items-center justify-center shadow-lg" aria-label="رجوع">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      <button data-move="right" class="control-btn glass-dark w-11 h-11 rounded-full flex items-center justify-center shadow-lg" aria-label="يمين">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Focused Photo Modal / Overlay -->
+  <div id="photo-modal" class="hidden-modal fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-md">
+    <div class="glass-panel rounded-2xl p-5 text-center relative border border-amber-300/60">
+      <button id="close-modal-btn" class="absolute top-3 left-3 w-8 h-8 rounded-full bg-amber-900/10 hover:bg-amber-900/20 flex items-center justify-center text-amber-950 transition" title="إغلاق">
+        ✕
+      </button>
+      <p id="modal-frame-label" class="text-xs font-semibold text-rose-500 mb-1">ذكرى رقم 1</p>
+      <p id="modal-caption-text" class="font-amiri text-xl sm:text-2xl text-amber-950 leading-relaxed font-bold">
+        أنتِ أجمل ما في أيامي
+      </p>
+      <div class="mt-4 flex justify-center gap-2">
+        <button id="modal-prev-btn" class="px-3 py-1.5 rounded-full bg-amber-900/10 hover:bg-amber-900/20 text-xs font-semibold text-amber-950 transition">
+          ← الصورة السابقة
+        </button>
+        <button id="modal-next-btn" class="px-3 py-1.5 rounded-full bg-amber-900/10 hover:bg-amber-900/20 text-xs font-semibold text-amber-950 transition">
+          الصورة التالية →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Customization Drawer (RTL Side Panel) -->
+  <aside id="settings-drawer" class="closed fixed top-0 right-0 h-full w-full sm:w-96 z-40 glass-panel flex flex-col">
+    <div class="p-5 border-b border-amber-200/60 flex items-center justify-between">
+      <div>
+        <h2 class="font-amiri text-2xl font-bold text-amber-950">تخصيص معرض الحب</h2>
+        <p class="text-xs text-amber-800/80">ارفع صوركما وأضف رسائلك الخاصة على الحيطان</p>
+      </div>
+      <button id="close-drawer-btn" class="w-9 h-9 rounded-full bg-rose-100 text-rose-700 hover:bg-rose-200 flex items-center justify-center font-bold transition">
+        ✕
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto custom-scroll p-5 space-y-5">
+      <!-- Dedication Title Input -->
+      <div class="bg-white/60 p-4 rounded-xl border border-amber-200/70">
+        <label for="dedication-input" class="block text-sm font-bold text-amber-950 mb-1.5">
+          عنوان الإهداء الرئيسي
+        </label>
+        <input
+          id="dedication-input"
+          type="text"
+          value="إلى حبيبتي الغالية... كل ركن هنا يحكي قصتنا"
+          class="w-full px-3 py-2 rounded-lg border border-amber-300/70 bg-white/90 text-sm text-amber-950 focus:outline-none focus:ring-2 focus:ring-rose-300"
+        />
+      </div>
+
+      <!-- Quick Actions: Music & View Mode -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="drawer-music-btn" class="p-3 rounded-xl border border-amber-300/60 bg-white/70 hover:bg-rose-50 text-xs font-bold text-amber-950 flex flex-col items-center gap-1.5 transition">
+          <span class="text-lg">🎵</span>
+          <span id="drawer-music-label">تشغيل الموسيقى</span>
+        </button>
+        <button id="enter-view-mode-btn" class="p-3 rounded-xl border border-rose-300/70 bg-gradient-to-br from-rose-500 to-amber-600 text-white hover:opacity-95 text-xs font-bold flex flex-col items-center gap-1.5 transition shadow-md">
+          <span class="text-lg">✨</span>
+          <span>وضع العرض لحبيبتي</span>
+        </button>
+      </div>
+
+      <!-- Frame Slots List -->
+      <div>
+        <h3 class="text-sm font-bold text-amber-950 mb-3 flex items-center gap-2">
+          <span>الإطارات المعلقة على الجدران (8 صور)</span>
+        </h3>
+        <div id="frame-slots-container" class="space-y-3">
+          <!-- Generated dynamically via JS -->
+        </div>
+      </div>
+    </div>
+
+    <div class="p-4 border-t border-amber-200/60 text-center text-xs text-amber-900/70 bg-white/40">
+      كل الصور تُحفظ داخل المتصفح فقط وتُعرض فوراً على جدران المعرض
+    </div>
+  </aside>
+
+  <!-- Hidden Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div class="glass-dark px-5 py-2 rounded-full text-xs font-semibold text-amber-100 shadow-lg">
+      تم التحديث بنجاح
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. INITIAL DATA: 8 Romantic Frames Around the 4 Walls
+    // =========================================================================
+    const framesData = [
+      {
+        id: 0,
+        title: "الإطار 1 • الجدار الأمامي",
+        caption: "أول مرة التقينا فيها، عرفت إنك أنتِ كل عمري",
+        bgColor: "#f7e6e2",
+        accentColor: "#c87d87",
+        symbol: "♥",
+        customImage: null,
+        pos: { x: -3.2, y: 2.35, z: -7.85 },
+        rotY: 0
+      },
+      {
+        id: 1,
+        title: "الإطار 2 • الجدار الأمامي",
+        caption: "ضحكتك هي أحلى موسيقى بسمعها في الدنيا",
+        bgColor: "#f4ede2",
+        accentColor: "#b88a44",
+        symbol: "✿",
+        customImage: null,
+        pos: { x: 3.2, y: 2.35, z: -7.85 },
+        rotY: 0
+      },
+      {
+        id: 2,
+        title: "الإطار 3 • الجدار الأيمن",
+        caption: "معاكِ، كل يوم عادي بيتحول لذكرى ما تتنسيش",
+        bgColor: "#efe4e8",
+        accentColor: "#a86475",
+        symbol: "✦",
+        customImage: null,
+        pos: { x: 7.85, y: 2.35, z: -3.2 },
+        rotY: -Math.PI / 2
+      },
+      {
+        id: 3,
+        title: "الإطار 4 • الجدار الأيمن",
+        caption: "أنتِ الوطن اللي قلبي دايماً بيلجأ له",
+        bgColor: "#f5eadc",
+        accentColor: "#c28f52",
+        symbol: "♥",
+        customImage: null,
+        pos: { x: 7.85, y: 2.35, z: 3.2 },
+        rotY: -Math.PI / 2
+      },
+      {
+        id: 4,
+        title: "الإطار 5 • الجدار الخلفي",
+        caption: "كل تفصيلة فيكِ تستحق لوحة في متحف قلبي",
+        bgColor: "#f3e3df",
+        accentColor: "#c06c7a",
+        symbol: "❀",
+        customImage: null,
+        pos: { x: 3.2, y: 2.35, z: 7.85 },
+        rotY: Math.PI
+      },
+      {
+        id: 5,
+        title: "الإطار 6 • الجدار الخلفي",
+        caption: "وجودك جنبي بيطمن روحي ويسعد أيامي",
+        bgColor: "#f6efe4",
+        accentColor: "#b38748",
+        symbol: "♥",
+        customImage: null,
+        pos: { x: -3.2, y: 2.35, z: 7.85 },
+        rotY: Math.PI
+      },
+      {
+        id: 6,
+        title: "الإطار 7 • الجدار الأيسر",
+        caption: "بحبك اليوم أكتر من إمبارح وأقل من بكرة",
+        bgColor: "#f0e5ea",
+        accentColor: "#a35e72",
+        symbol: "✧",
+        customImage: null,
+        pos: { x: -7.85, y: 2.35, z: 3.2 },
+        rotY: Math.PI / 2
+      },
+      {
+        id: 7,
+        title: "الإطار 8 • الجدار الأيسر",
+        caption: "وعد مني أفضل دايماً أرسم البسمة على وشك",
+        bgColor: "#f5e8dd",
+        accentColor: "#c48b53",
+        symbol: "♥",
+        customImage: null,
+        pos: { x: -7.85, y: 2.35, z: -3.2 },
+        rotY: Math.PI / 2
+      }
+    ];
+
+    // =========================================================================
+    // 2. PROCEDURAL ROMANTIC MUSIC BOX (Web Audio API)
+    // =========================================================================
+    let audioCtx = null;
+    let musicInterval = null;
+    let isMusicPlaying = false;
+
+    const melodyNotes = [
+      523.25, 659.25, 783.99, 659.25, // C5 E5 G5 E5
+      587.33, 698.46, 880.00, 698.46, // D5 F5 A5 F5
+      523.25, 659.25, 783.99, 987.77, // C5 E5 G5 B5
+      880.00, 783.99, 659.25, 587.33  // A5 G5 E5 D5
+    ];
+    let noteIndex = 0;
+
+    function playBellNote(freq) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 1.9);
+    }
+
+    function toggleMusic() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      isMusicPlaying = !isMusicPlaying;
+      const iconOff = document.getElementById('music-icon-off');
+      const iconOn = document.getElementById('music-icon-on');
+      const drawerLabel = document.getElementById('drawer-music-label');
+
+      if (isMusicPlaying) {
+        iconOff.classList.add('hidden');
+        iconOn.classList.remove('hidden');
+        drawerLabel.textContent = "إيقاف الموسيقى";
+        playBellNote(melodyNotes[noteIndex % melodyNotes.length]);
+        noteIndex++;
+        musicInterval = setInterval(() => {
+          playBellNote(melodyNotes[noteIndex % melodyNotes.length]);
+          noteIndex++;
+        }, 720);
+        showToast("تم تشغيل الموسيقى الهادئة ♪");
+      } else {
+        iconOff.classList.remove('hidden');
+        iconOn.classList.add('hidden');
+        drawerLabel.textContent = "تشغيل الموسيقى";
+        clearInterval(musicInterval);
+        musicInterval = null;
+        showToast("تم إيقاف الموسيقى");
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2a1b16);
+    scene.fog = new THREE.FogExp2(0x2a1b16, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(0, 1.9, 3.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    // Helper: create procedural wooden floor texture
+    function createWoodFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#5c3c28';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const planks = 8;
+      const plankH = 512 / planks;
+      for (let i = 0; i < planks; i++) {
+        const y = i * plankH;
+        const shade = (i % 2 === 0 ? 10 : -8) + Math.floor(Math.random() * 14 - 7);
+        ctx.fillStyle = `rgb(${94 + shade}, ${62 + Math.floor(shade * 0.7)}, ${42 + Math.floor(shade * 0.5)})`;
+        ctx.fillRect(0, y, 512, plankH - 2);
+        // subtle grain
+        ctx.strokeStyle = 'rgba(40, 22, 12, 0.18)';
+        for (let g = 0; g < 6; g++) {
+          ctx.beginPath();
+          ctx.moveTo(0, y + 6 + g * 9);
+          ctx.bezierCurveTo(170, y + 2 + g * 9, 340, y + 12 + g * 9, 512, y + 6 + g * 9);
+          ctx.stroke();
+        }
+        // seam
+        ctx.fillStyle = 'rgba(30, 16, 10, 0.55)';
+        ctx.fillRect(0, y + plankH - 2, 512, 2);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    // Helper: create warm cream/blush plaster wall texture
+    function createWallTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, '#f3dfd6');
+      grad.addColorStop(0.6, '#ead2c7');
+      grad.addColorStop(1, '#dfc0b3');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle soft damask / paper speckles
+      for (let i = 0; i < 650; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(130,85,70,0.05)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      return tex;
+    }
+
+    // Build Room Geometry (16m x 16m, height 5.2m)
+    const roomSize = 16;
+    const wallHeight = 5.2;
+    const floorTex = createWoodFloorTexture();
+    const wallTex = createWallTexture();
+
+    // Floor
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: floorTex,
+      roughness: 0.45,
+      metalness: 0.08
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomSize, roomSize), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Center Romantic Rug
+    const rugCanvas = document.createElement('canvas');
+    rugCanvas.width = 512;
+    rugCanvas.height = 512;
+    const rctx = rugCanvas.getContext('2d');
+    rctx.fillStyle = '#7e4a4d';
+    rctx.fillRect(0, 0, 512, 512);
+    rctx.strokeStyle = '#d8b068';
+    rctx.lineWidth = 14;
+    rctx.strokeRect(24, 24, 464, 464);
+    rctx.lineWidth = 4;
+    rctx.strokeRect(48, 48, 416, 416);
+    const rugTex = new THREE.CanvasTexture(rugCanvas);
+    const rug = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 6.8),
+      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.9 })
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.y = 0.01;
+    rug.receiveShadow = true;
+    scene.add(rug);
+
+    // Ceiling
+    const ceilingMat = new THREE.MeshStandardMaterial({
+      color: 0xf7ece4,
+      roughness: 0.95
+    });
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomSize, roomSize), ceilingMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = wallHeight;
+    scene.add(ceiling);
+
+    // Walls
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: wallTex,
+      roughness: 0.85
+    });
+
+    const wallPositions = [
+      { pos: [0, wallHeight / 2, -roomSize / 2], rotY: 0 },
+      { pos: [0, wallHeight / 2, roomSize / 2], rotY: Math.PI },
+      { pos: [-roomSize / 2, wallHeight / 2, 0], rotY: Math.PI / 2 },
+      { pos: [roomSize / 2, wallHeight / 2, 0], rotY: -Math.PI / 2 }
+    ];
+
+    wallPositions.forEach(w => {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(roomSize, wallHeight), wallMat);
+      wall.position.set(...w.pos);
+      wall.rotation.y = w.rotY;
+      wall.receiveShadow = true;
+      scene.add(wall);
+
+      // Gold baseboard trim
+      const baseboard = new THREE.Mesh(
+        new THREE.BoxGeometry(roomSize, 0.28, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x3f271e, roughness: 0.5 })
+      );
+      baseboard.position.set(w.pos[0], 0.14, w.pos[2]);
+      baseboard.rotation.y = w.rotY;
+      scene.add(baseboard);
+    });
+
+    // Chandelier in the center of the room
+    const chandelierGroup = new THREE.Group();
+    chandelierGroup.position.set(0, 4.3, 0);
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xd9ad52,
+      metalness: 0.78,
+      roughness: 0.24
+    });
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 12), goldMat);
+    rod.position.y = 0.5;
+    chandelierGroup.add(rod);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.04, 12, 36), goldMat);
+    ring.rotation.x = Math.PI / 2;
+    chandelierGroup.add(ring);
+
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfff3d1 })
+      );
+      bulb.position.set(Math.cos(angle) * 0.75, 0.12, Math.sin(angle) * 0.75);
+      chandelierGroup.add(bulb);
+    }
+    scene.add(chandelierGroup);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffe9d8, 0.72);
+    scene.add(ambientLight);
+
+    const mainPointLight = new THREE.PointLight(0xffdfb0, 1.35, 22);
+    mainPointLight.position.set(0, 4.1, 0);
+    mainPointLight.castShadow = true;
+    scene.add(mainPointLight);
+
+    // Floating warm golden dust particles
+    const particleCount = 130;
+    const particleGeo = new THREE.BufferGeometry();
+    const particlePos = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      particlePos[i * 3] = (Math.random() - 0.5) * 14;
+      particlePos[i * 3 + 1] = 0.5 + Math.random() * 4.2;
+      particlePos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+    }
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+    const particleMat = new THREE.PointsMaterial({
+      color: 0xffe4b5,
+      size: 0.06,
+      transparent: true,
+      opacity: 0.65
+    });
+    const particles = new THREE.Points(particleGeo, particleMat);
+    scene.add(particles);
+
+    // =========================================================================
+    // 4. CREATE FRAMES WITH DEFAULT ROMANTIC ARABIC ART
+    // =========================================================================
+    const frameMeshes = [];
+    const clickablePhotoMeshes = [];
+
+    function renderDefaultArtTexture(frame) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 640;
+      const ctx = canvas.getContext('2d');
+
+      // Soft warm background gradient
+      const grad = ctx.createLinearGradient(0, 0, 512, 640);
+      grad.addColorStop(0, frame.bgColor);
+      grad.addColorStop(1, '#fffaf6');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 640);
+
+      // Decorative inner border
+      ctx.strokeStyle = frame.accentColor;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(28, 28, 456, 584);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(42, 42, 428, 556);
+
+      // Romantic Symbol
+      ctx.fillStyle = frame.accentColor;
+      ctx.font = 'bold 92px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(frame.symbol, 256, 200);
+
+      // Wrapped Arabic Caption
+      ctx.fillStyle = '#4a2e25';
+      ctx.font = 'bold 34px Cairo, Arial, sans-serif';
+      wrapText(ctx, frame.caption, 256, 360, 380, 52);
+
+      // Hint at bottom
+      ctx.fillStyle = 'rgba(130, 85, 70, 0.65)';
+      ctx.font = '20px Cairo, Arial, sans-serif';
+      ctx.fillText('اضغط هنا لإضافة صورتكما', 256, 540);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      return tex;
+    }
+
+    function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      let line = '';
+      const lines = [];
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          lines.push(line);
+          line = words[n] + ' ';
+        } else {
+          line = testLine;
+        }
+      }
+      lines.push(line);
+      const startY = y - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((l, i) => ctx.fillText(l.trim(), x, startY + i * lineHeight));
+    }
+
+    function buildFrames() {
+      const frameOuterGeo = new THREE.BoxGeometry(2.36, 2.86, 0.14);
+      const photoGeo = new THREE.PlaneGeometry(2.04, 2.54);
+
+      framesData.forEach((data, idx) => {
+        const group = new THREE.Group();
+        group.position.set(data.pos.x, data.pos.y, data.pos.z);
+        group.rotation.y = data.rotY;
+
+        // Golden frame
+        const frameMesh = new THREE.Mesh(frameOuterGeo, goldMat);
+        frameMesh.castShadow = true;
+        group.add(frameMesh);
+
+        // Inner mat / photo plane
+        const tex = renderDefaultArtTexture(data);
+        const photoMat = new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.4,
+          metalness: 0.05
+        });
+        const photoMesh = new THREE.Mesh(photoGeo, photoMat);
+        photoMesh.position.z = 0.075;
+        photoMesh.userData = { frameId: idx };
+        group.add(photoMesh);
+
+        // Subtle dedicated spotlight above each frame
+        const spotLight = new THREE.PointLight(0xffe6bd, 0.65, 6);
+        spotLight.position.set(0, 1.9, 1.15);
+        group.add(spotLight);
+
+        // Brass lamp bar above frame
+        const lampBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 10), goldMat);
+        lampBar.rotation.z = Math.PI / 2;
+        lampBar.position.set(0, 1.62, 0.25);
+        group.add(lampBar);
+
+        scene.add(group);
+        frameMeshes.push({ group, photoMesh, photoMat });
+        clickablePhotoMeshes.push(photoMesh);
+      });
+    }
+
+    buildFrames();
+
+    function updateFrameTexture(frameId, imageUrl) {
+      const target = frameMeshes[frameId];
+      if (!target) return;
+      if (imageUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const tex = new THREE.Texture(img);
+          tex.needsUpdate = true;
+          target.photoMat.map = tex;
+          target.photoMat.needsUpdate = true;
+        };
+        img.onerror = () => {
+          showToast('حدث خطأ أثناء تحميل الصورة، جرب صورة أخرى');
+        };
+        img.src = imageUrl;
+      } else {
+        target.photoMat.map = renderDefaultArtTexture(framesData[frameId]);
+        target.photoMat.needsUpdate = true;
+      }
+    }
+
+    // =========================================================================
+    // 5. CAMERA CONTROLS (DRAG LOOK + WASD/ARROWS + TOUCH + SMOOTH FOCUS)
+    // =========================================================================
+    let yaw = 0;
+    let pitch = 0;
+    let isDragging = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let lastPointerPos = { x: 0, y: 0 };
+    let movedDistance = 0;
+
+    let activeFocusId = null;
+    let focusTargetPos = null;
+    let focusLookAt = null;
+
+    const keys = { forward: false, backward: false, left: false, right: false };
+
+    function setCameraRotation() {
+      const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+    }
+
+    // Pointer Events for Mouse & Touch
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      movedDistance = 0;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      lastPointerPos = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastPointerPos.x;
+      const dy = e.clientY - lastPointerPos.y;
+      movedDistance += Math.abs(dx) + Math.abs(dy);
+      lastPointerPos = { x: e.clientX, y: e.clientY };
+
+      if (movedDistance > 6 && activeFocusId !== null) {
+        exitFocusMode();
+      }
+
+      const sensitivity = 0.0042;
+      yaw -= dx * sensitivity;
+      pitch -= dy * sensitivity;
+      pitch = Math.max(-Math.PI / 3.2, Math.min(Math.PI / 3.2, pitch));
+      setCameraRotation();
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (movedDistance < 10) {
+        handleCanvasTap(e.clientX, e.clientY);
+      }
+    });
+
+    // Keyboard Movement
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const code = e.code;
+      if (code === 'ArrowUp' || code === 'KeyW') keys.forward = true;
+      if (code === 'ArrowDown' || code === 'KeyS') keys.backward = true;
+      if (code === 'ArrowLeft' || code === 'KeyA') keys.left = true;
+      if (code === 'ArrowRight' || code === 'KeyD') keys.right = true;
+      if (code === 'Escape') exitFocusMode();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const code = e.code;
+      if (code === 'ArrowUp' || code === 'KeyW') keys.forward = false;
+      if (code === 'ArrowDown' || code === 'KeyS') keys.backward = false;
+      if (code === 'ArrowLeft' || code === 'KeyA') keys.left = false;
+      if (code === 'ArrowRight' || code === 'KeyD') keys.right = false;
+    });
+
+    // Touch D-Pad buttons
+    document.querySelectorAll('[data-move]').forEach(btn => {
+      const dir = btn.getAttribute('data-move');
+      const startMove = (e) => {
+        e.preventDefault();
+        if (activeFocusId !== null) exitFocusMode();
+        keys[dir] = true;
+      };
+      const endMove = () => { keys[dir] = false; };
+      btn.addEventListener('pointerdown', startMove);
+      btn.addEventListener('pointerup', endMove);
+      btn.addEventListener('pointerleave', endMove);
+      btn.addEventListener('pointercancel', endMove);
+    });
+
+    // Raycaster to click frames
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    function handleCanvasTap(clientX, clientY) {
+      mouse.x = (clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(clickablePhotoMeshes);
+      if (intersects.length > 0) {
+        const frameId = intersects[0].object.userData.frameId;
+        focusOnFrame(frameId);
+      }
+    }
+
+    function focusOnFrame(frameId) {
+      const frame = framesData[frameId];
+      if (!frame) return;
+      activeFocusId = frameId;
+
+      const normal = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), frame.rotY);
+      focusTargetPos = new THREE.Vector3(frame.pos.x, frame.pos.y - 0.15, frame.pos.z).addScaledVector(normal, 3.6);
+      focusLookAt = new THREE.Vector3(frame.pos.x, frame.pos.y, frame.pos.z);
+
+      document.getElementById('modal-frame-label').textContent = frame.title;
+      document.getElementById('modal-caption-text').textContent = frame.caption;
+      document.getElementById('photo-modal').classList.remove('hidden-modal');
+    }
+
+    function exitFocusMode() {
+      activeFocusId = null;
+      focusTargetPos = null;
+      focusLookAt = null;
+      document.getElementById('photo-modal').classList.add('hidden-modal');
+      // Sync yaw & pitch from current camera look
+      const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+      yaw = euler.y;
+      pitch = euler.x;
+    }
+
+    // Modal navigation buttons
+    document.getElementById('close-modal-btn').addEventListener('click', exitFocusMode);
+    document.getElementById('modal-next-btn').addEventListener('click', () => {
+      if (activeFocusId === null) return;
+      focusOnFrame((activeFocusId + 1) % framesData.length);
+    });
+    document.getElementById('modal-prev-btn').addEventListener('click', () => {
+      if (activeFocusId === null) return;
+      focusOnFrame((activeFocusId - 1 + framesData.length) % framesData.length);
+    });
+
+    // =========================================================================
+    // 6. UI DRAWER, PHOTO UPLOAD, VIEW MODE & TOAST
+    // =========================================================================
+    const drawer = document.getElementById('settings-drawer');
+    const openDrawerBtn = document.getElementById('open-drawer-btn');
+    const closeDrawerBtn = document.getElementById('close-drawer-btn');
+    const enterViewModeBtn = document.getElementById('enter-view-mode-btn');
+    const exitViewModeBtn = document.getElementById('exit-view-mode-btn');
+    const topActions = document.getElementById('top-actions');
+    const dedicationInput = document.getElementById('dedication-input');
+    const dedicationDisplay = document.getElementById('main-dedication-display');
+
+    openDrawerBtn.addEventListener('click', () => drawer.classList.remove('closed'));
+    closeDrawerBtn.addEventListener('click', () => drawer.classList.add('closed'));
+
+    dedicationInput.addEventListener('input', (e) => {
+      dedicationDisplay.textContent = e.target.value.trim() || "إلى حبيبتي الغالية";
+    });
+
+    document.getElementById('music-toggle-btn').addEventListener('click', toggleMusic);
+    document.getElementById('drawer-music-btn').addEventListener('click', toggleMusic);
+
+    enterViewModeBtn.addEventListener('click', () => {
+      drawer.classList.add('closed');
+      topActions.classList.add('hidden');
+      exitViewModeBtn.classList.remove('hidden');
+      showToast("تم تفعيل وضع العرض النظيف لحبيبتك ✨");
+    });
+
+    exitViewModeBtn.addEventListener('click', () => {
+      topActions.classList.remove('hidden');
+      exitViewModeBtn.classList.add('hidden');
+    });
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.firstElementChild.textContent = msg;
+      toast.style.opacity = '1';
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => { toast.style.opacity = '0'; }, 2400);
+    }
+
+    function renderFrameSlotsUI() {
+      const list = document.getElementById('frame-slots-container');
+      list.innerHTML = '';
+      framesData.forEach((frame) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white/75 rounded-xl p-3 border border-amber-200/80 shadow-sm space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-rose-700">${frame.title}</span>
+            <button data-goto="${frame.id}" class="text-[11px] font-semibold text-amber-800 hover:underline">
+              اذهب للصورة ←
+            </button>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <div class="relative flex-1 py-2 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 border border-dashed border-rose-300 text-center text-xs font-bold text-rose-700 transition overflow-hidden cursor-pointer">
+              <span>${frame.customImage ? '✓ تم الرفع (اضغط للتغيير)' : 'رفع صورة من جهازك'}</span>
+              <input type="file" accept="image/*" data-upload="${frame.id}" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="font-size: 100px;" />
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input
+              type="url"
+              data-url="${frame.id}"
+              placeholder="أو الصق رابط صورة (https://...)"
+              class="flex-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-[11px] text-amber-950 focus:outline-none focus:ring-2 focus:ring-rose-200"
+            />
+            <button data-apply-url="${frame.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-800 text-white text-[11px] font-bold hover:bg-amber-900 transition">
+              تطبيق
+            </button>
+          </div>
+          <input
+            type="text"
+            data-caption="${frame.id}"
+            value="${frame.caption.replace(/"/g, '&quot;')}"
+            placeholder="اكتب رسالة رومانسية للصورة..."
+            class="w-full px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-xs text-amber-950 focus:outline-none focus:ring-2 focus:ring-rose-200"
+          />
+        `;
+        list.appendChild(card);
+      });
+
+      // Upload listeners
+      list.querySelectorAll('input[type="file"]').forEach(input => {
+        input.addEventListener('change', (e) => {
+          const id = parseInt(e.target.getAttribute('data-upload'), 10);
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            framesData[id].customImage = ev.target.result;
+            updateFrameTexture(id, ev.target.result);
+            renderFrameSlotsUI();
+            showToast(`تم وضع صورتك في ${framesData[id].title} ♥`);
+          };
+          reader.onerror = () => {
+            showToast('تعذر قراءة الصورة، جرب اختيار صورة أخرى');
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+
+      // Caption edit listeners
+      list.querySelectorAll('input[data-caption]').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const id = parseInt(e.target.getAttribute('data-caption'), 10);
+          framesData[id].caption = e.target.value;
+          if (!framesData[id].customImage) {
+            updateFrameTexture(id, null);
+          }
+          if (activeFocusId === id) {
+            document.getElementById('modal-caption-text').textContent = e.target.value;
+          }
+        });
+      });
+
+      // Apply Image URL listeners
+      list.querySelectorAll('button[data-apply-url]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = parseInt(e.target.getAttribute('data-apply-url'), 10);
+          const urlInput = list.querySelector(`input[data-url="${id}"]`);
+          const url = urlInput ? urlInput.value.trim() : '';
+          if (!url) {
+            showToast('من فضلك الصق رابط الصورة أولاً');
+            return;
+          }
+          framesData[id].customImage = url;
+          updateFrameTexture(id, url);
+          showToast(`تم وضع الصورة في ${framesData[id].title} ♥`);
+        });
+      });
+
+      // Go-to frame button
+      list.querySelectorAll('button[data-goto]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = parseInt(e.target.getAttribute('data-goto'), 10);
+          drawer.classList.add('closed');
+          focusOnFrame(id);
+        });
+      });
+    }
+
+    renderFrameSlotsUI();
+
+    // =========================================================================
+    // 7. ANIMATION LOOP & RESIZE HANDLER
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const time = clock.getElapsedTime();
+
+      // Gentle float for golden dust particles
+      particles.rotation.y = time * 0.025;
+      particles.position.y = Math.sin(time * 0.4) * 0.08;
+
+      if (activeFocusId !== null && focusTargetPos && focusLookAt) {
+        camera.position.lerp(focusTargetPos, 0.07);
+        const targetQuat = new THREE.Quaternion();
+        const m = new THREE.Matrix4().lookAt(camera.position, focusLookAt, new THREE.Vector3(0, 1, 0));
+        targetQuat.setFromRotationMatrix(m);
+        camera.quaternion.slerp(targetQuat, 0.08);
+      } else {
+        const moveSpeed = 3.6 * dt;
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+        if (keys.forward) camera.position.addScaledVector(forward, moveSpeed);
+        if (keys.backward) camera.position.addScaledVector(forward, -moveSpeed);
+        if (keys.right) camera.position.addScaledVector(right, moveSpeed);
+        if (keys.left) camera.position.addScaledVector(right, -moveSpeed);
+
+        // Keep user inside the cozy room boundaries
+        const bound = roomSize / 2 - 1.3;
+        camera.position.x = Math.max(-bound, Math.min(bound, camera.position.x));
+        camera.position.z = Math.max(-bound, Math.min(bound, camera.position.z));
+        camera.position.y = 1.9;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      setCameraRotation();
+      animate();
+    };
+  </script>
+</body>
+</html>
